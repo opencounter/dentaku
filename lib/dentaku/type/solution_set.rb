@@ -18,16 +18,14 @@ module Dentaku
 
       # e.g. [:syntax, :ast], [:param, :foo, :a1]
       # abstract -> concrete
-      # Rewriting every solution on each add was quadratic; only those that mention the new key can change.
-      def add_solution(constraint, &simplify)
+      def add_solution(constraint)
         constraint = constraint.map_rhs(&method(:substitute))
         key = constraint.lhs.expression_hash
         add_constraint(constraint)
-        track(key)
 
         affected = (@mentioned_by[key] | @unsettled | [key]).sort_by { |k| @order[k] }
         affected.each { |k| @solutions[k] = @solutions[k].map_rhs(&method(:substitute)) }
-        affected.each { |k| @solutions[k] = simplify.call(@solutions[k]) } if simplify
+        affected.each { |k| @solutions[k] = yield(@solutions[k]) }
         affected.each { |k| track(k) }
 
         self

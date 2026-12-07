@@ -1,6 +1,17 @@
 module Dentaku
   module AST
     class Node
+      module MemoizedRepr
+        def repr
+          @repr ||= -super
+        end
+      end
+
+      def self.inherited(subclass)
+        super
+        subclass.prepend(MemoizedRepr)
+      end
+
       # type annotation to be added later
       # by the type checker
       attr_accessor :type
