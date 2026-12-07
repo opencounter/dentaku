@@ -16,6 +16,10 @@ module Dentaku
         Syntax::Tokenizer::LocRange.between(skeletons.first, skeletons.last)
       end
 
+      def type_key
+        @type_key ||= loc_range.repr + repr
+      end
+
       def full_original_source
         skeletons.first.first_token.original
       end

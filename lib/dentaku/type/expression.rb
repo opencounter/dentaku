@@ -48,6 +48,15 @@ module Dentaku
         )
       end
 
+      def children
+        cases(
+          param: ->(_name, arguments) { arguments },
+          struct: ->(_keys, types) { types },
+          key_of: ->(expr, _key) { [expr] },
+          other: []
+        )
+      end
+
       def self.make_param(name, arguments)
         decl = DECLARED_TYPES[name.to_sym]
         unless decl && decl.arity == arguments.size
@@ -90,10 +99,8 @@ module Dentaku
       end
 
       def expression_hash
-        cases(
-          syntax: ->(ast) {
-            ast.loc_range.repr + ast.repr
-          },
+        @expression_hash ||= cases(
+          syntax: ->(ast) { ast.type_key },
           other: ->(*) { repr }
         )
       end

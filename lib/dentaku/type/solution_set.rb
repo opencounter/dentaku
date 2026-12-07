@@ -1,8 +1,13 @@
+require 'set'
+
 module Dentaku
   module Type
     class SolutionSet
       def initialize
         @solutions = {}
+        @order = {}
+        @mentioned_by = Hash.new { |hash, key| hash[key] = Set.new }
+        @unsettled = Set.new
       end
 
       def substitute(expr)
@@ -13,12 +18,19 @@ module Dentaku
 
       # e.g. [:syntax, :ast], [:param, :foo, :a1]
       # abstract -> concrete
-      def add_solution(constraint)
+      # Rewriting every solution on each add was quadratic; only those that mention the new key can change.
+      def add_solution(constraint, &simplify)
         constraint = constraint.map_rhs(&method(:substitute))
+        key = constraint.lhs.expression_hash
         add_constraint(constraint)
+        track(key)
 
-        map_solutions!(&method(:substitute))
-        return self
+        affected = (@mentioned_by[key] | @unsettled | [key]).sort_by { |k| @order[k] }
+        affected.each { |k| @solutions[k] = @solutions[k].map_rhs(&method(:substitute)) }
+        affected.each { |k| @solutions[k] = simplify.call(@solutions[k]) } if simplify
+        affected.each { |k| track(k) }
+
+        self
       end
 
       def has_key?(expr)
@@ -26,7 +38,9 @@ module Dentaku
       end
 
       def add_constraint(constraint)
-        @solutions[constraint.lhs.expression_hash] = constraint
+        key = constraint.lhs.expression_hash
+        @order[key] ||= @order.size
+        @solutions[key] = constraint
       end
 
       def [](expr)
@@ -44,19 +58,6 @@ module Dentaku
         end
       end
 
-      def map_solutions!(&blk)
-        @solutions.keys.each do |key|
-          constraint = @solutions[key]
-          @solutions[key] = constraint.map_rhs(&blk)
-        end
-      end
-
-      def map_constraints!(&blk)
-        @solutions.keys.each do |key|
-          @solutions[key] = blk.call(@solutions[key])
-        end
-      end
-
       def resolved_type_of(ast)
         fetch(Expression.syntax(ast)).resolve
       rescue KeyError
@@ -69,6 +70,25 @@ module Dentaku
 
       def each(&blk)
         @solutions.values.each(&blk)
+      end
+
+      private
+
+      # Unsettled: still mentions a solved key or holds a key_of, so later
+      # adds may rewrite it even though it doesn't mention the new key.
+      def track(key)
+        settled = true
+        each_subexpression(@solutions[key].rhs) do |expr|
+          hash = expr.expression_hash
+          @mentioned_by[hash] << key
+          settled = false if expr.key_of? || @solutions.key?(hash)
+        end
+        settled ? @unsettled.delete(key) : @unsettled.add(key)
+      end
+
+      def each_subexpression(expr, &blk)
+        yield expr
+        expr.children.each { |child| each_subexpression(child, &blk) }
       end
     end
   end

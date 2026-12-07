@@ -1,4 +1,5 @@
 require 'spec_helper'
+require 'timeout'
 
 describe 'Type Checker' do
   def process_expression(expression)
@@ -185,6 +186,30 @@ describe 'Type Checker' do
       checker.check!(ast)
 
       expect(ast.type.repr).to eql('[[:numeric]]')
+    end
+  end
+
+  context 'a large expression' do
+    def term(i)
+      "round(if(size_#{i} > 0, max([10, 5 + 0.25 * default(fee_#{i}, 0)]), 0) * 100) / 100 + " \
+        "CASE kind_#{i} WHEN 'a' THEN fee_#{i} ELSE 0 END"
+    end
+
+    let(:expression) do
+      groups = (0...30).map { |g| "(#{(0...10).map { |i| term(g * 10 + i) }.join(' + ')}) * 0.05" }
+      "roundup(#{groups.join(' + ')}, 2)"
+    end
+
+    let(:types) do
+      (0...300).flat_map { |i| [["size_#{i}", ":numeric"], ["fee_#{i}", ":numeric"], ["kind_#{i}", ":string"]] }.to_h
+    end
+
+    it 'type-checks in time roughly linear in its size' do
+      ast, checker = process_expression([expression, types])
+      expect(expression.size).to be > 30_000
+
+      expect { Timeout.timeout(2) { checker.check!(ast, expected_type: Dentaku::Type.build(&:numeric)) } }.not_to raise_error
+      expect(ast.type.repr).to eql(':numeric')
     end
   end
 

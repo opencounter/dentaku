@@ -102,8 +102,7 @@ module Dentaku
             puts "%> #{constraint.repr}"
           end
 
-          @solution_set.add_solution(constraint)
-          @solution_set.map_constraints!(&method(:simplify))
+          @solution_set.add_solution(constraint, &method(:simplify))
         end
       end
 
